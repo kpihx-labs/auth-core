@@ -101,6 +101,9 @@ class FprintdTransport:
         service: str = FPRINTD_SERVICE,
     ) -> None:
         self._bus = bus
+        # The caller's bus, kept aside: ``disconnect`` drops our reference but
+        # never closes a connection this transport did not open.
+        self._injected_bus = bus
         self._owns_bus = bus is None
         self.timeout = timeout
         self.service = service
@@ -115,18 +118,23 @@ class FprintdTransport:
 
     async def connect(self) -> None:
         if self._bus is None:
-            if not DBUS_AVAILABLE:
-                raise AdapterUnavailable(
-                    "dbus-next is not installed", detail="install the dbus-next dependency"
-                )
-            try:
-                bus = await asyncio.wait_for(
-                    MessageBus(bus_type=BusType.SYSTEM).connect(),
-                    timeout=thresholds.PROBE_TIMEOUT_S,
-                )
-            except (OSError, TimeoutError) as exc:
-                raise AdapterUnavailable("cannot reach the system bus", detail=str(exc)) from exc
-            self._bus = bus
+            if self._injected_bus is not None:
+                self._bus = self._injected_bus
+            else:
+                if not DBUS_AVAILABLE:
+                    raise AdapterUnavailable(
+                        "dbus-next is not installed", detail="install the dbus-next dependency"
+                    )
+                try:
+                    bus = await asyncio.wait_for(
+                        MessageBus(bus_type=BusType.SYSTEM).connect(),
+                        timeout=thresholds.PROBE_TIMEOUT_S,
+                    )
+                except (OSError, TimeoutError) as exc:
+                    raise AdapterUnavailable(
+                        "cannot reach the system bus", detail=str(exc)
+                    ) from exc
+                self._bus = bus
         reply = await self._call(
             MANAGER_PATH, MANAGER_IFACE, "GetDefaultDevice", signature="", body=[]
         )
@@ -147,6 +155,7 @@ class FprintdTransport:
                 self._bus.disconnect()
             except Exception:  # pragma: no cover - already gone
                 pass
+        # An injected bus is the caller's: never close it, but stop using it.
         self._bus = None
         self.device_path = None
 

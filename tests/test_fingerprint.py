@@ -312,6 +312,19 @@ async def test_disconnect_leaves_an_injected_bus_open() -> None:
     assert transport._bus is None
 
 
+async def test_an_injected_bus_is_reused_after_a_disconnect() -> None:
+    """Dropping the reference must not make the next connect dial the system bus."""
+    bus = connected_bus()
+    transport = FprintdTransport(bus)
+    await transport.connect()
+    await transport.disconnect()
+    with pytest.raises(AdapterUnavailable):
+        _ = transport.bus
+    await transport.connect()
+    assert transport.bus is bus
+    assert transport.device_path == "/net/reactivated/Fprint/Device/0"
+
+
 # -- the adapter ------------------------------------------------------------------
 async def test_probe_reports_a_ready_reader() -> None:
     transport = FakeFingerprintTransport(enrolled=["right-index-finger", "left-thumb"])

@@ -478,7 +478,8 @@ class VoiceAdapter(Adapter):
         while True:
             reading = await self.source.presence()
             verdict = self._judge(reading, required=self._required_trust(request), now=self.clock())
-            if verdict is None and reading is not None:
+            if verdict is None:
+                # ``_judge`` only returns None for a reading that exists and passes.
                 return self.result(
                     request,
                     ok=True,
@@ -486,8 +487,7 @@ class VoiceAdapter(Adapter):
                     started=started,
                     evidence={"reading": reading.as_dict(), "mode": "presence"},
                 )
-            if verdict:
-                last_reason = verdict
+            last_reason = verdict
             if self.clock() >= deadline:
                 return self.result(
                     request,
@@ -510,7 +510,7 @@ class VoiceAdapter(Adapter):
         while True:
             reading = await self.source.presence()
             verdict = self._judge(reading, required=required, now=self.clock())
-            if verdict is None and reading is not None:
+            if verdict is None:
                 heard = await self.source.transcripts(since=request.since)
                 for candidate in reversed(heard):
                     if candidate.timestamp is None:
@@ -533,7 +533,7 @@ class VoiceAdapter(Adapter):
                             },
                         )
                     last_reason = f"the phrase did not match: {found.as_dict()}"
-            elif verdict:
+            else:
                 last_reason = verdict
             if self.clock() >= deadline:
                 return self.result(

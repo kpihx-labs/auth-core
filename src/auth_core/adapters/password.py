@@ -24,6 +24,7 @@ from auth_core.adapters.pam import (
     PAM_USER_UNKNOWN,
     PamAuthenticator,
 )
+from auth_core.config import DEFAULT_PAM_SERVICE
 from auth_core.errors import AdapterFailure, AdapterUnavailable
 from auth_core.factors import Availability, Factor, FactorRequest, FactorResult
 
@@ -43,7 +44,10 @@ class PasswordAdapter(Adapter):
     factor = Factor.PASSWORD
 
     def __init__(
-        self, authenticator: PamAuthenticator | None = None, *, service: str = "auth-core"
+        self,
+        authenticator: PamAuthenticator | None = None,
+        *,
+        service: str = DEFAULT_PAM_SERVICE,
     ):
         self.authenticator = authenticator or PamAuthenticator(service=service)
         self.service = service
