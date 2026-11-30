@@ -124,6 +124,24 @@ def test_the_conversation_answers_in_a_pam_allocated_buffer() -> None:
     assert libc.buffers  # PAM owns these now; they must have been C-allocated
 
 
+def test_the_reply_table_is_malloc_ed_too_because_pam_frees_it() -> None:
+    """PAM frees the table *and* each answer: both must come from C's allocator."""
+    lib = FakePam(prompts=((PAM_PROMPT_ECHO_OFF, b"Password: "),))
+    libc = FakeLibc()
+    code, _ = _run(lib, libc, "auth-core", Conversation("kpihx", "hunter2"))
+    assert code == PAM_SUCCESS
+    assert len(libc.buffers) == 2, "one table, one answer"
+
+
+def test_an_unanswered_slot_is_a_null_pointer_not_stale_memory() -> None:
+    lib = FakePam(prompts=((PAM_TEXT_INFO, b"welcome"), (PAM_PROMPT_ECHO_OFF, b"Password: ")))
+    libc = FakeLibc()
+    code, _ = _run(lib, libc, "auth-core", Conversation("kpihx", "hunter2"))
+    assert code == PAM_SUCCESS
+    assert lib.answers == [None, b"hunter2"]
+    assert len(libc.buffers) == 2, "the table is zeroed, so no answer is invented"
+
+
 def test_pam_refusal_is_returned_without_a_detail() -> None:
     lib = FakePam(code=PAM_AUTH_ERR)
     code, detail = _run(lib, FakeLibc(), "auth-core", Conversation("kpihx", "wrong"))

@@ -224,7 +224,15 @@ def _run(lib, libc, service: str, conversation: Conversation) -> tuple[int, str 
 
     def callback(count, messages, responses, _data):  # pragma: no cover - needs libpam
         try:
-            table = (PamResponse * count)()
+            # The reply table is malloc-ed, not Python-owned: PAM frees both the
+            # table and every answer itself at the end of the conversation.
+            table_size = ctypes.sizeof(PamResponse) * count
+            table_buffer = libc.malloc(table_size)
+            if not table_buffer:
+                error.append("malloc failed")
+                return PAM_BUF_ERR
+            ctypes.memset(table_buffer, 0, table_size)
+            table = ctypes.cast(table_buffer, ctypes.POINTER(PamResponse))
             for index in range(count):
                 entry = messages[index]
                 if not entry:
@@ -242,7 +250,7 @@ def _run(lib, libc, service: str, conversation: Conversation) -> tuple[int, str 
                 ctypes.memmove(buffer, raw + b"\0", len(raw) + 1)
                 table[index].resp = ctypes.cast(buffer, ctypes.c_char_p)
                 table[index].resp_retcode = 0
-            responses[0] = ctypes.cast(table, ctypes.POINTER(PamResponse))
+            responses[0] = table
             return PAM_SUCCESS
         except Exception as exc:  # never let an exception cross the C boundary
             error.append(f"{type(exc).__name__}: {exc}")
