@@ -26,6 +26,7 @@ redacted from every audit record.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import os
 import socket
@@ -89,8 +90,7 @@ class AuthDaemon:
 
     async def start(self) -> AuthDaemon:
         path = self.socket_path
-        path.parent.mkdir(parents=True, exist_ok=True, mode=thresholds.SOCKET_DIR_MODE)
-        os.chmod(path.parent, thresholds.SOCKET_DIR_MODE)
+        _prepare_directory(path.parent)
         if path.exists() or path.is_symlink():
             if await _is_live(path):
                 raise DaemonError(
@@ -423,6 +423,24 @@ async def _shutdown(writer: asyncio.StreamWriter) -> None:
         await writer.wait_closed()
     except OSError:  # pragma: no cover
         pass
+
+
+def _prepare_directory(directory: Path) -> None:
+    """Create the socket directory, and tighten it only when it is ours.
+
+    A directory this process did not create is never chmod-ed: ``--socket
+    /tmp/x.sock`` must not touch ``/tmp``. The socket itself is 0600, and that is
+    the guarantee that matters; the directory mode is a courtesy on our own root.
+    """
+    if not directory.exists():
+        directory.mkdir(parents=True, exist_ok=True, mode=thresholds.SOCKET_DIR_MODE)
+    try:
+        owned = directory.stat().st_uid == os.geteuid()
+    except OSError:  # pragma: no cover - removed between the two calls
+        owned = False
+    if owned:
+        with contextlib.suppress(OSError):  # pragma: no cover - foreign filesystem
+            os.chmod(directory, thresholds.SOCKET_DIR_MODE)
 
 
 async def _is_live(path: Path) -> bool:

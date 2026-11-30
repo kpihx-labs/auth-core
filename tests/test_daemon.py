@@ -7,12 +7,14 @@ import json
 import os
 import socket
 import stat
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 import pytest
 from fakes import FakeClock, ScriptedAdapter
 
+import auth_core.daemon as daemon_mod
 from auth_core.adapters.base import Registry
 from auth_core.audit import AuditLog
 from auth_core.config import Settings
@@ -326,6 +328,34 @@ async def test_the_socket_is_owner_only(settings: Settings) -> None:
     await daemon.start()
     try:
         assert stat.S_IMODE(settings.socket_path.stat().st_mode) == 0o600
+        assert stat.S_IMODE(settings.socket_path.parent.stat().st_mode) == 0o700
+    finally:
+        await daemon.close()
+
+
+async def test_a_directory_we_do_not_own_is_never_chmod_ed(
+    settings: Settings, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`--socket /tmp/x.sock` must not tighten, or chmod, a shared directory."""
+    shared = tmp_path / "shared"
+    shared.mkdir()
+    os.chmod(shared, 0o755)
+    elsewhere = replace(settings, socket_path=shared / "daemon.sock")
+    monkeypatch.setattr(daemon_mod.os, "geteuid", lambda: 424242)
+    daemon = make(elsewhere)
+    await daemon.start()
+    try:
+        assert stat.S_IMODE(shared.stat().st_mode) == 0o755
+        assert stat.S_IMODE(elsewhere.socket_path.stat().st_mode) == 0o600
+    finally:
+        await daemon.close()
+
+
+async def test_the_private_directory_is_created_when_absent(settings: Settings) -> None:
+    assert not settings.socket_path.parent.exists()
+    daemon = make(settings)
+    await daemon.start()
+    try:
         assert stat.S_IMODE(settings.socket_path.parent.stat().st_mode) == 0o700
     finally:
         await daemon.close()
