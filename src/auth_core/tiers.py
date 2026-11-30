@@ -89,6 +89,19 @@ class Policy:
     def requirement_text(self) -> str:
         return " or ".join("+".join(leg.label() for leg in alt) for alt in self.alternatives)
 
+    def needs_voice_challenge(self, selector: Selector = Selector.ANY) -> bool:
+        """Must the operator speak a phrase to satisfy this tier?
+
+        ``relaxed`` is a presence check and never asks for one, and a
+        fingerprint-only selector never does either. Callers use this to avoid
+        minting a phrase they would then have to show for nothing.
+        """
+        return any(
+            leg.factor is Factor.VOICE and leg.voice_mode is VoiceMode.CHALLENGE
+            for alternative in self.alternatives_for(selector)
+            for leg in alternative
+        )
+
 
 POLICIES: dict[Tier, Policy] = {
     Tier.RELAXED: Policy(

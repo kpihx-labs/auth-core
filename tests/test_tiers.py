@@ -161,6 +161,36 @@ def test_describe_policies_is_ordered_relaxed_first() -> None:
     assert [item["tier"] for item in described] == ["relaxed", "standard", "critical"]
 
 
+# -- does a tier need a spoken phrase? -------------------------------------------
+@pytest.mark.parametrize(
+    ("tier", "selector", "expected"),
+    [
+        (Tier.RELAXED, Selector.ANY, False),
+        (Tier.RELAXED, Selector.VOICE, False),
+        (Tier.STANDARD, Selector.ANY, True),
+        (Tier.STANDARD, Selector.VOICE, True),
+        (Tier.STANDARD, Selector.FINGERPRINT, False),
+        (Tier.CRITICAL, Selector.ANY, True),
+        (Tier.CRITICAL, Selector.VOICE, True),
+        (Tier.CRITICAL, Selector.FINGERPRINT, False),
+        # A selector this tier cannot satisfy asks for nothing at all.
+        (Tier.RELAXED, Selector.PASSWORD, False),
+        (Tier.STANDARD, Selector.PASSWORD, False),
+    ],
+)
+def test_needs_voice_challenge(tier: Tier, selector: Selector, expected: bool) -> None:
+    assert POLICIES[tier].needs_voice_challenge(selector) is expected
+
+
+def test_relaxed_never_asks_the_operator_to_speak() -> None:
+    """The contract's tier 0 is a presence check, not a challenge-response."""
+    assert not any(
+        leg.voice_mode is VoiceMode.CHALLENGE
+        for alternative in POLICIES[Tier.RELAXED].alternatives
+        for leg in alternative
+    )
+
+
 # -- parsing ---------------------------------------------------------------------
 @pytest.mark.parametrize(
     ("raw", "expected"),

@@ -29,7 +29,7 @@ from auth_core.errors import AuthError, ExitCode
 from auth_core.factors import Availability, Selector
 from auth_core.orchestrator import Decision, Orchestrator
 from auth_core.session import SessionStore
-from auth_core.tiers import Tier, describe_policies, parse_selector, parse_tier
+from auth_core.tiers import Tier, describe_policies, parse_selector, parse_tier, policy_for
 
 PROGRAM = "auth-core"
 DISABLED = frozenset({"0", "off", "none", "false", "no"})
@@ -202,7 +202,7 @@ async def _verify_via_daemon(
             )
 
     nonce: str | None = None
-    if selector in (Selector.ANY, Selector.VOICE):
+    if not args.token and policy_for(tier).needs_voice_challenge(selector):
         minted = await client.challenge(str(tier))
         print(f"{PROGRAM}: say this phrase: {minted['phrase']}", file=sys.stderr, flush=True)
         nonce = str(minted["nonce"])

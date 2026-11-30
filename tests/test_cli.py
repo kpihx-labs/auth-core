@@ -267,8 +267,45 @@ def test_a_token_request_sends_the_token(
     assert code == 0
     verify_call = dict(stub_client.instances[0].calls)["verify"]
     assert verify_call["token"] == "existing"
-    payload = json.loads(capsys.readouterr().out)
+    # A session already proves the tier: no phrase is minted, and none is asked.
+    assert "challenge" not in dict(stub_client.instances[0].calls)
+    captured = capsys.readouterr()
+    assert "say this phrase:" not in captured.err
+    payload = json.loads(captured.out)
     assert payload["result"]["via"] == "daemon"
+
+
+def test_a_relaxed_daemon_verify_asks_for_no_phrase(
+    env: Path, stub_client, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Relaxed is a presence check: the contract forbids asking for a phrase."""
+    assert main(["verify", "--tier", "relaxed", "--socket", "/tmp/d.sock", "--no-audit"]) == 0
+    client = stub_client.instances[0]
+    assert "challenge" not in dict(client.calls)
+    assert dict(client.calls)["verify"]["challenge"] is None
+    assert "say this phrase:" not in capsys.readouterr().err
+
+
+def test_a_fingerprint_only_daemon_verify_asks_for_no_phrase(
+    env: Path, stub_client, capsys: pytest.CaptureFixture[str]
+) -> None:
+    code = main(
+        [
+            "verify",
+            "--tier",
+            "standard",
+            "--factor",
+            "fingerprint",
+            "--socket",
+            "/tmp/d.sock",
+            "--no-audit",
+        ]
+    )
+    assert code == 0
+    client = stub_client.instances[0]
+    assert "challenge" not in dict(client.calls)
+    assert dict(client.calls)["verify"]["challenge"] is None
+    assert "say this phrase:" not in capsys.readouterr().err
 
 
 def test_a_critical_daemon_verify_asks_for_the_password_first(
@@ -279,6 +316,28 @@ def test_a_critical_daemon_verify_asks_for_the_password_first(
     verify_call = dict(stub_client.instances[0].calls)["verify"]
     assert verify_call["password"] == "hunter2"
     assert "critical tier" in capsys.readouterr().err
+
+
+def test_a_cancelled_password_prompt_is_not_announced(
+    env: Path, stub_client, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The operator declined to type: the sensor alternative is still offered."""
+    monkeypatch.setattr(cli, "_prompt_secret", lambda _user: None)
+    assert main(["verify", "--tier", "critical", "--socket", "/tmp/d.sock", "--no-audit"]) == 0
+    verify_call = dict(stub_client.instances[0].calls)["verify"]
+    assert verify_call["password"] is None
+    assert "critical tier" not in capsys.readouterr().err
+
+
+def test_a_critical_daemon_verify_without_a_terminal_asks_nothing(
+    env: Path, stub_client, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """No tty, no prompt: the fingerprint alternative must not be held up."""
+    monkeypatch.setattr(cli, "_prompt_secret", lambda _user: None)
+    assert main(["verify", "--tier", "critical", "--socket", "/tmp/d.sock", "--no-audit"]) == 0
+    verify_call = dict(stub_client.instances[0].calls)["verify"]
+    assert verify_call["password"] is None
+    assert "critical tier" not in capsys.readouterr().err
 
 
 def test_a_daemon_verify_can_read_the_password_from_stdin(
