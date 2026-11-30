@@ -1,0 +1,23 @@
+[Unit]
+Description=auth-core local authentication daemon (fingerprint, voice, password)
+# The sensor and the microphone belong to the graphical session; the daemon
+# only needs to be up while somebody is logged in.
+PartOf=graphical-session.target
+After=graphical-session.target dbus.socket
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/auth-core daemon
+Environment=AUTH_CORE_PAM_SERVICE=auth-core
+Restart=on-failure
+RestartSec=2
+# The daemon owns a reader and a microphone; it never needs to be root.
+NoNewPrivileges=yes
+# vox-core publishes its state under /tmp: a private /tmp would hide it.
+PrivateTmp=no
+# Nothing in this process needs to survive a crash with credentials in memory.
+KillMode=mixed
+TimeoutStopSec=5
+
+[Install]
+WantedBy=graphical-session.target

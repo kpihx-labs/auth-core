@@ -1,0 +1,16 @@
+# /etc/pam.d/auth-core
+#
+# The password leg of auth-core calls pam_authenticate() on the service named by
+# AUTH_CORE_PAM_SERVICE (default: auth-core). This file is installed by the
+# operator (scripts/install.sh --pam), never by the program: auth-core refuses to
+# guess a policy.
+#
+# It authenticates against the local account and does nothing else — no session
+# is opened, no environment is exported, no password is cached, no empty secret
+# is accepted (`nullok` is never used).
+#
+# Do not add `pam_permit.so` or `pam_allow.so` here: either would make every
+# password succeed, and auth-core would then grant a critical tier to anyone.
+# tests/test_docs.py fails if this file ever grows such a module.
+auth      required  pam_unix.so
+account   required  pam_unix.so

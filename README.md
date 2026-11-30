@@ -33,10 +33,39 @@ The project is managed exclusively with [`uv`](https://docs.astral.sh/uv/):
 
 ```sh
 uv sync                 # runtime + dev dependencies
+uv tool install .       # put `auth-core` on PATH (~/.local/bin)
 uv run auth-core status # what this host can actually do
 ```
 
-Requires Python ≥ 3.14 (see `.python-version`).
+Requires Python ≥ 3.14 (see `.python-version`). The package ships `py.typed`, so
+downstream code type-checks against the real signatures.
+
+Then install the two host-side pieces this project ships, deliberately by hand:
+
+```sh
+sudo install -m 0644 contrib/pam.d/auth-core /etc/pam.d/auth-core   # password leg
+cp contrib/systemd/auth-core.service ~/.config/systemd/user/        # daemon
+systemctl --user daemon-reload && systemctl --user enable --now auth-core
+```
+
+- `contrib/pam.d/auth-core` → `/etc/pam.d/auth-core`: the verification-only stack
+  the password leg authenticates against;
+- `contrib/systemd/auth-core.service` → `~/.config/systemd/user/`: keeps the daemon
+  up under the operator's own account (`NoNewPrivileges=yes`).
+
+Without the PAM stack auth-core still runs and says so: `status` reports the
+password factor unavailable, and a finger alone satisfies `critical`. See
+[`contrib/README.md`](contrib/README.md) for the exact commands.
+
+The same operations through `make`:
+
+```sh
+make sync      # uv sync
+make status    # adapters, tiers, daemon
+make daemon    # own the providers on /tmp/auth-core/daemon.sock
+make verify TIER=critical FACTOR=fingerprint
+make check     # ruff + the covered suite (100% statements)
+```
 
 ## CLI
 
@@ -131,13 +160,18 @@ audit log for a process.
 ### PAM service
 
 The password leg authenticates against the service named by
-`AUTH_CORE_PAM_SERVICE` and refuses to guess. Install a policy, for example:
+`AUTH_CORE_PAM_SERVICE` and refuses to guess. The stack this project ships is
+[`packaging/pam.d/auth-core`](packaging/pam.d/auth-core):
 
 ```
-# /etc/pam.d/auth-core
 auth      required  pam_unix.so
 account   required  pam_unix.so
 ```
+
+It is verification-only on purpose: no `session`, no `password`, no `nullok`, and
+never `pam_permit.so` — a password leg that always succeeds would grant `critical`
+to anyone. `scripts/install.sh --pam` installs it (as root); a test in the suite
+fails if that file ever grows a module that permits.
 
 Until that file exists, `status` reports the password factor unavailable
 (`no PAM policy for 'auth-core'`) and `critical` can only be satisfied by a finger.
@@ -160,6 +194,11 @@ src/auth_core/
   daemon.py        owner-only socket, JSON lines, sessions
   cli.py           verify / daemon / status, human and JSON rendering
   audit.py         append-only, redacted, best-effort local record
+
+packaging/
+  pam.d/auth-core          the verification-only PAM stack the password leg uses
+  systemd/auth-core.service  user unit that keeps the daemon up
+scripts/install.sh         installs both; only the PAM step needs root
 ```
 
 Design rules enforced by the suite:
@@ -174,12 +213,21 @@ Design rules enforced by the suite:
 ## Tests
 
 ```sh
-uv run pytest                     # the whole hermetic suite (no host access)
-uv run pytest -m live             # opt-in: probe the real fprintd / vox-core / PAM
-uv run --with pytest-cov pytest --cov=auth_core --cov-report=term-missing
-uv run ruff check
+uv run pytest                                    # the whole hermetic suite (no host access)
+uv run pytest -m live                            # opt-in: probe the real fprintd / vox-core / PAM
+uv run pytest --cov=auth_core --cov-report=term-missing   # 100% of statements and branches
+uv run ruff check                                # lint, source and tests
+make check                                       # both of the above
 ```
 
 The suite never touches the host: the clock, the providers, the system bus, PAM and
 vox-core are injected or faked, so a machine without a finger, a microphone, or
-libpam runs exactly the same tests. Coverage is 100% of statements.
+libpam runs exactly the same tests. Coverage is 100% of statements and branches, and
+`[tool.coverage.report] fail_under = 100` keeps it there.
+
+What the suite pins, beyond behaviour: the three tiers' shape (no password alone, no
+weaker alternative standing in for a stronger one), the exit-code total function,
+challenge single-use and expiry, the daemon's peer-uid refusal and `0600` socket,
+redaction of every credential from the audit log, the packaging contract, and the
+documents themselves (`tests/test_docs.py` fails if the README, CONTRACT or
+`contrib/` drift from the code).
