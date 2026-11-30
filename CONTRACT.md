@@ -19,3 +19,7 @@ It mediates credential validation and privilege elevation across multi-factor pr
   - `auth-core verify [--tier relaxed|standard|critical] [--factor any|fingerprint|voice|password]`
   - `auth-core daemon [--socket /tmp/auth-core/auth.sock]`
   - `auth-core status`
+
+The daemon's built-in default is `/tmp/auth-core/daemon.sock`; `--socket` and
+`AUTH_CORE_SOCKET` override it. A denial exits `1`, unavailability `2`, a fault or
+usage error `3`, and a daemon fault `4` (see `README.md`).
