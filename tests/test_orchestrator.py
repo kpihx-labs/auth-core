@@ -408,6 +408,20 @@ async def test_a_denied_decision_keeps_every_reason() -> None:
     assert len(payload["attempts"]) == 2
 
 
+def test_an_anonymous_decision_omits_the_optional_keys() -> None:
+    """No username and no session: the payload says so by leaving the keys out."""
+    decision = Decision(
+        granted=False,
+        tier=Tier.RELAXED,
+        selector=Selector.ANY,
+        trust=0.0,
+        reason="nobody",
+    )
+    payload = decision.as_dict()
+    assert "username" not in payload
+    assert "session" not in payload
+
+
 def test_leg_attempt_serialises_the_voice_mode_only_for_voice() -> None:
     voice = LegAttempt(
         leg=policy_for(Tier.STANDARD).alternatives[0][0],
