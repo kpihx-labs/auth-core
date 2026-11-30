@@ -18,7 +18,7 @@ import signal
 import sys
 from dataclasses import replace
 from pathlib import Path
-from typing import Any
+from typing import Any, NoReturn
 
 from auth_core import __version__, thresholds
 from auth_core.adapters import build_registry
@@ -35,9 +35,32 @@ PROGRAM = "auth-core"
 DISABLED = frozenset({"0", "off", "none", "false", "no"})
 
 
+class Parser(argparse.ArgumentParser):
+    """Usage errors exit ``ExitCode.ERROR`` (3), never 2.
+
+    argparse's own choice, 2, collides with ``UNAVAILABLE``: a script must be able
+    to tell "you typed the flag wrong" from "no provider is reachable".
+    """
+
+    def error(self, message: str) -> NoReturn:
+        self.print_usage(sys.stderr)
+        print(f"{PROGRAM}: {message}", file=sys.stderr)
+        raise SystemExit(int(ExitCode.ERROR))
+
+
+def positive_seconds(value: str) -> float:
+    try:
+        seconds = float(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(f"{value!r} is not a number of seconds") from exc
+    if seconds <= 0:
+        raise argparse.ArgumentTypeError("the timeout must be greater than zero")
+    return seconds
+
+
 # -- argument parsing ------------------------------------------------------------
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
+    parser = Parser(
         prog=PROGRAM,
         description="Sovereign local authentication: fingerprint, voice, password.",
         epilog="Exit codes: 0 granted, 1 denied, 2 unavailable, 3 error, 4 daemon.",
@@ -60,7 +83,10 @@ def build_parser() -> argparse.ArgumentParser:
     )
     verify.add_argument("--user", default=None, help="the account the proof is for")
     verify.add_argument(
-        "--timeout", type=float, default=None, help="seconds per leg (default: from the tier)"
+        "--timeout",
+        type=positive_seconds,
+        default=None,
+        help="seconds per leg (default: from the tier)",
     )
     verify.add_argument(
         "--socket", default=None, help="ask a running daemon instead of using local providers"

@@ -112,6 +112,9 @@ single JSON document. Secrets are only ever read from a terminal prompt or stdin
 | `3`  | error (usage error, or a provider exchange failed)              |
 | `4`  | daemon (socket missing, refused, or answered garbage)           |
 
+argparse's own usage code (`2`) is remapped to `3`, so `2` always means *no
+provider is reachable*, never *you typed a flag wrong*.
+
 `auth-core status` always exits `0`: it is a diagnostic.
 
 ## Daemon protocol

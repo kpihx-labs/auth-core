@@ -86,6 +86,33 @@ def test_a_command_is_required(env: Path) -> None:
         build_parser().parse_args([])
 
 
+def test_a_usage_error_exits_three(env: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """2 means "no provider", so argparse's own 2 must never leak out."""
+    with pytest.raises(SystemExit) as caught:
+        build_parser().parse_args(["verify", "--tier", "root"])
+    assert caught.value.code == int(ExitCode.ERROR)
+    assert "invalid choice" in capsys.readouterr().err
+
+
+def test_a_non_positive_timeout_is_refused(env: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    for bad in ("0", "-1", "soon"):
+        with pytest.raises(SystemExit) as caught:
+            build_parser().parse_args(["verify", "--timeout", bad])
+        assert caught.value.code == int(ExitCode.ERROR)
+    assert "greater than zero" in capsys.readouterr().err
+
+
+def test_a_positive_timeout_is_kept(env: Path) -> None:
+    assert build_parser().parse_args(["verify", "--timeout", "2.5"]).timeout == 2.5
+
+
+def test_help_exits_zero(env: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit) as caught:
+        build_parser().parse_args(["--help"])
+    assert caught.value.code == 0
+    assert "verify" in capsys.readouterr().out
+
+
 def test_version_is_printed_and_exits_zero(env: Path, capsys: pytest.CaptureFixture[str]) -> None:
     with pytest.raises(SystemExit) as caught:
         build_parser().parse_args(["--version"])
