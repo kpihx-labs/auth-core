@@ -167,7 +167,7 @@ class Orchestrator:
         *,
         selector: str | Selector = Selector.ANY,
         username: str | None = None,
-        challenge: challenge_mod.Challenge | None = None,
+        challenge: challenge_mod.Challenge | str | None = None,
         timeout_s: float | None = None,
         secret: str | None = None,
     ) -> Decision:
@@ -225,7 +225,7 @@ class Orchestrator:
         legs: tuple[Leg, ...],
         policy: Policy,
         username: str | None,
-        challenge: challenge_mod.Challenge | None,
+        challenge: challenge_mod.Challenge | str | None,
         timeout_s: float | None,
         secret: str | None = None,
     ) -> Attempt:
@@ -254,7 +254,7 @@ class Orchestrator:
         leg: Leg,
         policy: Policy,
         username: str | None,
-        challenge: challenge_mod.Challenge | None,
+        challenge: challenge_mod.Challenge | str | None,
         timeout_s: float | None,
         secret: str | None = None,
     ) -> LegAttempt:
@@ -344,14 +344,17 @@ class Orchestrator:
 
     def _prepare_challenge(
         self,
-        supplied: challenge_mod.Challenge | None,
+        supplied: challenge_mod.Challenge | str | None,
         policy: Policy,
         started: float,
         leg: Leg,
     ) -> challenge_mod.Challenge | LegAttempt:
-        if supplied is not None:
+        # A caller may hand back the phrase it was shown, or only its nonce: the
+        # single-use store is the only authority on whether it is still alive.
+        nonce = supplied.nonce if isinstance(supplied, challenge_mod.Challenge) else supplied
+        if nonce is not None:
             try:
-                return self.challenges.take(supplied.nonce)
+                return self.challenges.take(nonce)
             except ChallengeError as exc:
                 return LegAttempt(
                     leg=leg,

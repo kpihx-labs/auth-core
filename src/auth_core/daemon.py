@@ -261,9 +261,9 @@ class AuthDaemon:
 
         minted = None
         if supplied:
-            minted = self.orchestrator.challenges.peek(supplied)
-            if minted is None:
-                raise DaemonError("unknown or already used challenge", detail=supplied)
+            # A dead or foreign nonce is not a protocol fault: the orchestrator
+            # refuses that leg, and another alternative may still grant the tier.
+            minted = supplied
 
         async with self._verifications:
             decision = await self.orchestrator.verify(

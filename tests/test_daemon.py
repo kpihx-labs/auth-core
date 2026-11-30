@@ -240,16 +240,37 @@ async def test_a_verify_consumes_the_challenge_once(settings: Settings) -> None:
             {"op": "verify", "tier": "standard", "factor": "voice", "challenge": nonce}
         ).encode()
     )
-    assert second["ok"] is False
-    assert second["exit_code"] == ExitCode.DAEMON
+    # A denial is a successful exchange: the nonce is dead, the decision says no.
+    assert second["ok"] is True
+    assert second["result"]["granted"] is False
+    assert second["result"]["exit_code"] == int(ExitCode.DENIED)
+    refusal = second["result"]["attempts"][0]["legs"][0]
+    assert "unknown or already used" in refusal["reason"]
+    assert refusal["outcome"] == "refused"
 
 
-async def test_an_unknown_challenge_is_refused(settings: Settings) -> None:
-    answer = await make(settings).handle_line(
+async def test_an_unknown_challenge_fails_only_the_leg_that_needs_it(
+    settings: Settings,
+) -> None:
+    """A forged nonce cannot buy a voice grant, and cannot poison a finger either."""
+    fingerprint = ScriptedAdapter(Factor.FINGERPRINT, results=[True])
+    voice = ScriptedAdapter(Factor.VOICE, results=[True])
+    daemon = make(settings, fingerprint=fingerprint, voice=voice)
+
+    denied = await daemon.handle_line(
+        b'{"op": "verify", "tier": "standard", "factor": "voice", "challenge": "made-up"}'
+    )
+    assert denied["ok"] is True
+    assert denied["result"]["granted"] is False
+    assert "unknown or already used" in denied["result"]["attempts"][0]["legs"][0]["reason"]
+    assert voice.requests == []  # the adapter was never asked to believe a forged nonce
+
+    granted = await daemon.handle_line(
         b'{"op": "verify", "tier": "standard", "challenge": "made-up"}'
     )
-    assert answer["ok"] is False
-    assert "unknown or already used" in answer["error"]["message"]
+    assert granted["ok"] is True
+    assert granted["result"]["granted"] is True
+    assert fingerprint.requests  # the other alternative still works
 
 
 async def test_a_password_must_be_a_string(settings: Settings) -> None:

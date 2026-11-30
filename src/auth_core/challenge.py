@@ -326,20 +326,6 @@ class ChallengeStore:
             raise ChallengeError("challenge expired", detail=nonce)
         return challenge
 
-    def peek(self, nonce: str) -> Challenge | None:
-        """Look at a nonce without consuming it; ``None`` if unknown or expired.
-
-        The daemon needs this to bind a client's nonce to a phrase it issued
-        earlier; consumption still happens inside ``take``, once.
-        """
-        challenge = self._items.get(nonce)
-        if challenge is None:
-            return None
-        if challenge.expired(self.clock()):
-            del self._items[nonce]
-            return None
-        return challenge
-
     def prune(self) -> None:
         now = self.clock()
         for nonce in [n for n, c in self._items.items() if c.expired(now)]:

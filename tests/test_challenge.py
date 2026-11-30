@@ -223,28 +223,6 @@ def test_store_refuses_an_expired_challenge() -> None:
     assert len(store) == 0
 
 
-def test_peek_does_not_consume() -> None:
-    clock = Stepper()
-    store = ChallengeStore(clock=clock)
-    minted = store.put(mint(clock=clock))
-    assert store.peek(minted.nonce) is minted
-    assert len(store) == 1
-    assert store.take(minted.nonce) is minted
-
-
-def test_peek_of_an_expired_challenge_forgets_it() -> None:
-    clock = Stepper()
-    store = ChallengeStore(clock=clock)
-    minted = store.put(mint(clock=clock))
-    clock.advance(thresholds.CHALLENGE_TTL_S + 1)
-    assert store.peek(minted.nonce) is None
-    assert len(store) == 0
-
-
-def test_peek_of_an_unknown_nonce_is_none() -> None:
-    assert ChallengeStore(clock=Stepper()).peek("missing") is None
-
-
 def test_prune_drops_only_expired_nonces() -> None:
     clock = Stepper()
     store = ChallengeStore(clock=clock)
@@ -253,8 +231,9 @@ def test_prune_drops_only_expired_nonces() -> None:
     fresh = store.put(Challenge(phrase="alloy", nonce="fresh", issued_at=clock.now, ttl=60))
     store.prune()
     assert len(store) == 1
-    assert store.peek(fresh.nonce) is fresh
-    assert store.peek(old.nonce) is None
+    assert store.take(fresh.nonce) is fresh
+    with pytest.raises(ChallengeError):
+        store.take(old.nonce)
 
 
 def test_store_uses_crypto_nonces_by_default() -> None:
