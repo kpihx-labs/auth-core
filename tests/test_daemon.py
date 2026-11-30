@@ -382,6 +382,23 @@ async def test_the_private_directory_is_created_when_absent(settings: Settings) 
         await daemon.close()
 
 
+async def test_a_directory_we_own_but_did_not_create_keeps_its_mode(
+    settings: Settings, tmp_path: Path
+) -> None:
+    """The daemon tightens its own root, never a directory handed to it."""
+    mine = tmp_path / "mine"
+    mine.mkdir()
+    os.chmod(mine, 0o750)
+    elsewhere = replace(settings, socket_path=mine / "daemon.sock")
+    daemon = make(elsewhere)
+    await daemon.start()
+    try:
+        assert stat.S_IMODE(mine.stat().st_mode) == 0o750
+        assert stat.S_IMODE(elsewhere.socket_path.stat().st_mode) == 0o600
+    finally:
+        await daemon.close()
+
+
 async def test_the_socket_round_trip(settings: Settings) -> None:
     voice = ScriptedAdapter(Factor.VOICE, results=[True, True, True])
     daemon = make(settings, voice=voice)

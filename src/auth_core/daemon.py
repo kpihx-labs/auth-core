@@ -426,21 +426,17 @@ async def _shutdown(writer: asyncio.StreamWriter) -> None:
 
 
 def _prepare_directory(directory: Path) -> None:
-    """Create the socket directory, and tighten it only when it is ours.
+    """Create the socket directory, and tighten it only when we created it.
 
-    A directory this process did not create is never chmod-ed: ``--socket
-    /tmp/x.sock`` must not touch ``/tmp``. The socket itself is 0600, and that is
-    the guarantee that matters; the directory mode is a courtesy on our own root.
+    A directory this process did not create is never chmod-ed, not even when we
+    own it: ``--socket ~/run/x.sock`` must not silently turn ``~/run`` into 0700.
+    The socket itself is 0600, and that is the guarantee that matters.
     """
-    if not directory.exists():
-        directory.mkdir(parents=True, exist_ok=True, mode=thresholds.SOCKET_DIR_MODE)
-    try:
-        owned = directory.stat().st_uid == os.geteuid()
-    except OSError:  # pragma: no cover - removed between the two calls
-        owned = False
-    if owned:
-        with contextlib.suppress(OSError):  # pragma: no cover - foreign filesystem
-            os.chmod(directory, thresholds.SOCKET_DIR_MODE)
+    if directory.exists():
+        return
+    directory.mkdir(parents=True, exist_ok=True, mode=thresholds.SOCKET_DIR_MODE)
+    with contextlib.suppress(OSError):  # pragma: no cover - foreign filesystem
+        os.chmod(directory, thresholds.SOCKET_DIR_MODE)
 
 
 async def _is_live(path: Path) -> bool:
