@@ -40,22 +40,23 @@ uv run auth-core status # what this host can actually do
 Requires Python ≥ 3.14 (see `.python-version`). The package ships `py.typed`, so
 downstream code type-checks against the real signatures.
 
-Then install the two host-side pieces this project ships, deliberately by hand:
+Then install the two host-side pieces this project ships:
 
 ```sh
-sudo install -m 0644 contrib/pam.d/auth-core /etc/pam.d/auth-core   # password leg
-cp contrib/systemd/auth-core.service ~/.config/systemd/user/        # daemon
-systemctl --user daemon-reload && systemctl --user enable --now auth-core
+./scripts/install.sh --dry-run   # show what would happen, change nothing
+./scripts/install.sh             # the systemd user unit (no root)
+./scripts/install.sh --pam       # the PAM stack (the only step that needs root)
 ```
 
-- `contrib/pam.d/auth-core` → `/etc/pam.d/auth-core`: the verification-only stack
+- `packaging/pam.d/auth-core` → `/etc/pam.d/auth-core`: the verification-only stack
   the password leg authenticates against;
-- `contrib/systemd/auth-core.service` → `~/.config/systemd/user/`: keeps the daemon
-  up under the operator's own account (`NoNewPrivileges=yes`).
+- `packaging/systemd/auth-core.service` → `~/.config/systemd/user/`: keeps the daemon
+  up under the operator's own account (`NoNewPrivileges=yes`), started with
+  `systemctl --user enable --now auth-core.service`.
 
 Without the PAM stack auth-core still runs and says so: `status` reports the
-password factor unavailable, and a finger alone satisfies `critical`. See
-[`contrib/README.md`](contrib/README.md) for the exact commands.
+password factor unavailable, and a finger alone satisfies `critical`. The installer
+never calls `sudo` for you: it prints the exact command when it is not root.
 
 The same operations through `make`:
 
@@ -230,4 +231,4 @@ weaker alternative standing in for a stronger one), the exit-code total function
 challenge single-use and expiry, the daemon's peer-uid refusal and `0600` socket,
 redaction of every credential from the audit log, the packaging contract, and the
 documents themselves (`tests/test_docs.py` fails if the README, CONTRACT or
-`contrib/` drift from the code).
+`packaging/` drift from the code).

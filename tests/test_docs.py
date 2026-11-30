@@ -7,6 +7,7 @@ deployment auth-core ships. Each is checked against the code, cheaply.
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pytest
@@ -150,6 +151,16 @@ def test_the_readme_explains_both_installs() -> None:
     assert "systemctl --user" in readme
     assert "auth-core status" in readme
     assert "scripts/install.sh" in readme
+
+
+def test_every_repository_path_the_readme_links_to_exists() -> None:
+    """A README that points at a file which is not there is a broken promise."""
+    targets = re.findall(r"\]\(([^)#]+)\)", read("README.md"))
+    assert targets, "the README links to nothing at all"
+    for target in targets:
+        if target.startswith(("http://", "https://", "mailto:")):
+            continue
+        assert (ROOT / target).exists(), f"README links to missing {target}"
 
 
 def test_the_makefile_has_the_house_targets() -> None:
