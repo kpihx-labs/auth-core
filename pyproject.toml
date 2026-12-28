@@ -1,6 +1,8 @@
 [project]
 name = "auth-core"
 version = "0.1.0"
+license = "BUSL-1.1"
+license-files = ["LICENSE"]
 description = "auth-core: agnostic local authentication & multi-modal MFA orchestrator (fprintd, vox-core, PAM)"
 readme = "README.md"
 authors = [

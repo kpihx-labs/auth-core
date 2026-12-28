@@ -235,3 +235,9 @@ challenge single-use and expiry, the daemon's peer-uid refusal and `0600` socket
 redaction of every credential from the audit log, the packaging contract, and the
 documents themselves (`tests/test_docs.py` fails if the README, CONTRACT or
 `packaging/` drift from the code).
+
+## Planned voice backend migration
+
+The intended voice backend is [pi-ear on GitHub](https://github.com/kpihx-labs/pi-ear), mirrored on [GitLab](https://gitlab.com/kpihx-labs/ai/pi-ear) and included as the `voice/ear` submodule of [Pi](https://github.com/kpihx-labs/pi). pi-ear is to provide reusable local voice services, transcription, speaker recognition, vocabulary, and a daemon for clients including auth-core.
+
+The current auth-core voice adapter still expects the existing vox-core socket and state schema. Connecting it to pi-ear, reconciling its protocol and configuration, and validating real presence and spoken challenges are pending implementation. This migration plan does not assert interoperability.

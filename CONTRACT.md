@@ -23,3 +23,9 @@ It mediates credential validation and privilege elevation across multi-factor pr
 The daemon's built-in default is `/tmp/auth-core/daemon.sock`; `--socket` and
 `AUTH_CORE_SOCKET` override it. A denial exits `1`, unavailability `2`, a fault or
 usage error `3`, and a daemon fault `4` (see `README.md`).
+
+## Planned voice backend migration
+
+The intended voice backend is [pi-ear on GitHub](https://github.com/kpihx-labs/pi-ear), mirrored on [GitLab](https://gitlab.com/kpihx-labs/ai/pi-ear) and included as the `voice/ear` submodule of [Pi](https://github.com/kpihx-labs/pi). pi-ear is to provide reusable local voice services, transcription, speaker recognition, vocabulary, and a daemon for clients including auth-core.
+
+The current auth-core voice adapter still expects the existing vox-core socket and state schema. Connecting it to pi-ear, reconciling its protocol and configuration, and validating real presence and spoken challenges are pending implementation. This migration plan does not assert interoperability.
